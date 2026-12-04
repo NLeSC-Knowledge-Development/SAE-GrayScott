@@ -17,6 +17,7 @@
   - [Feature relationship study](#53-feature-relationship-study)
   - [Blob division study](#54-blob-division-study)
 - [6. Steering features](#6-steering-features)
+- [7. Feature attribution](#7-feature-attribution)
 - [8. Files](#8-files)
 
 ## Summary
@@ -528,7 +529,14 @@ Section 5 shows which features go together with physical quantities, but not whe
 emulator (enhances or dimished, or removed!), at every cell and every call, and we watch what the emulator does. See the
 **[steering study](STEERING_STUDY.md)**.
 
+## 7. Feature attribution
 
+Because block 6 is followed only by a layer norm and a 1×1 convolution, each prediction can be
+split exactly into one contribution per SAE feature. **Feature attribution** uses this to find
+which features make the waist of a blob about to split lose $v$ faster than a normal blob.
+Steering the resulting group of seven features then shows that they control splitting: reduced,
+blobs stop splitting (−88% splits) while the pattern survives. See the
+**[attribution study](ATTRIBUTION_STUDY.md)**.
 
 ## 8. Files
 

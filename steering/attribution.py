@@ -14,10 +14,9 @@ Events are those of ``block6_waist_scan.py`` (strict, clean, with a waist and a 
 control); the state is the last one before separation. For every feature the script averages
 its piece over the 3x3 waist and over the 3x3 control centre and takes waist - control.
 
-A feature is selected if (1) waist - control is below ``-min_difference`` on the pooled
-discovery events and negative on every evaluation seed, (2) its write is negative, and (3) it
-is on in fewer than ``max_rate`` of validation cells. The script then checks, for the selected
-group and for ``--check-features``, the attribution against an actual removal at one call.
+A feature is a **candidate** if waist - control is below ``-min_difference`` on the pooled
+discovery events and negative on every evaluation seed. For every candidate the script then
+compares the attribution with an actual removal of that feature for one call.
 
 Outputs in ``--out``: ``features.csv``, ``summary.json`` and ``ranking.png``.
 """
@@ -91,7 +90,7 @@ def ranking_figure(rows, evaluation, selected, out_path, top=15):
     ax.axvline(0, color="#555555", lw=0.8)
     ax.set_xlabel("waist minus control contribution to predicted dv (v units per call)\n"
                   "negative = makes the waist lose v faster than a matched blob")
-    ax.set_title("Which features make the waist drain faster?  (* = selected group)")
+    ax.set_title("Which features make the waist drain faster?  (* = candidate)")
     ax.legend(fontsize=8)
     ax.grid(axis="x", alpha=0.3)
     fig.tight_layout()
@@ -106,8 +105,9 @@ def main():
     parser.add_argument("--source", default="results/division_candidates/summary.json")
     parser.add_argument("--out", required=True)
     parser.add_argument("--min-difference", type=float, default=0.001)
-    parser.add_argument("--max-rate", type=float, default=0.10)
-    parser.add_argument("--check-features", type=int, nargs="+", default=[429, 117, 474])
+    parser.add_argument("--group", type=int, nargs="+", default=None,
+                        help="a feature group to summarise and check as a whole")
+    parser.add_argument("--top", type=int, default=15, help="features shown in ranking.png")
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
@@ -172,18 +172,17 @@ def main():
     disc = difference[np.isin(seeds, discovery)].mean(0)
     per_seed = {seed: difference[seeds == seed].mean(0) for seed in evaluation}
     write_v = w.numpy() * std[1]
-    group = [f for f in range(len(disc)) if disc[f] < -args.min_difference
-             and all(per_seed[x][f] < 0 for x in evaluation)
-             and write_v[f] < 0 and rate[f] < args.max_rate]
-    print(f"selected group: {group}", flush=True)
+    candidates = [f for f in range(len(disc)) if disc[f] < -args.min_difference
+                  and all(per_seed[x][f] < 0 for x in evaluation)]
+    print(f"candidates: {candidates}", flush=True)
 
     rows = [{"feature": f, "write": float(write_v[f]), "firing_rate": float(rate[f]),
              "discovery_difference": float(disc[f]),
              **{f"seed_{x}": float(per_seed[x][f]) for x in evaluation},
              "fraction_events_negative": float((difference[:, f] < 0).mean()),
-             "selected": f in group} for f in range(len(disc))]
+             "candidate": f in candidates} for f in range(len(disc))]
     checks = {}
-    for features in [group] + [[f] for f in args.check_features]:
+    for features in [[f] for f in candidates] + ([args.group] if args.group else []):
         predicted = -difference[:, features].sum(1)
         actual = np.array([removal_effect(model, sae, e["inputs"], features, e["waist"],
                                           e["control"]) for e in events]) * std[1]
@@ -197,20 +196,21 @@ def main():
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    ranking_figure(rows, evaluation, group, out / "ranking.png")
-    group_sum = difference[:, group].sum(1)
+    ranking_figure(rows, evaluation, candidates, out / "ranking.png", args.top)
     summary = {
         "events_per_seed": {str(x): int((seeds == x).sum()) for x in discovery + evaluation},
         "max_abs_attribution_error_standardised": max_error,
         "predicted_dv": {"waist": float(np.mean([e["dv_waist"] for e in events])),
                          "control": float(np.mean([e["dv_control"] for e in events]))},
-        "selection": vars(args), "group": group,
-        "group_difference": {"mean": float(group_sum.mean()),
-                             "fraction_events_negative": float((group_sum < 0).mean())},
+        "arguments": vars(args), "candidates": candidates,
         "removal_check": checks, "worked_example": example}
+    if args.group:
+        group_sum = difference[:, args.group].sum(1)
+        summary["group_difference"] = {"mean": float(group_sum.mean()),
+                                       "fraction_events_negative": float((group_sum < 0).mean())}
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    print(json.dumps({k: summary[k] for k in ("events_per_seed", "predicted_dv", "group",
-                                              "group_difference", "removal_check")}, indent=1))
+    print(json.dumps({k: summary.get(k) for k in ("events_per_seed", "predicted_dv", "candidates",
+                                                  "group_difference", "removal_check")}, indent=1))
     print(f"wrote {out}")
 
 
