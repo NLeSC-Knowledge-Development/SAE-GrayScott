@@ -57,7 +57,7 @@ thresholded shape or nearby components can affect the result.
 To simulate all six seeds, detect candidates and generate the example sheets:
 
 ```bash
-python block6_division_study.py --data data/gray_scott.npz \
+python -m division.block6_division_study --data data/gray_scott.npz \
   --out results/division_candidates --discovery-seeds 9 14 35 \
   --evaluation-seeds 39 40 44 --states 250 --threshold 0.2 \
   --seed-selection "First six survival-screened seeds from 1 to 100; previously explored"
@@ -99,7 +99,7 @@ This script regenerates the same six trajectories, filters the candidates using 
 criteria above, rematches controls, and measures features from *t−2* to *t+3*:
 
 ```bash
-python block6_clean_division_features.py --data data/gray_scott.npz --model-dir model \
+python -m division.block6_clean_division_features --data data/gray_scott.npz --model-dir model \
   --out results/division_features --discovery-seeds 9 14 35 \
   --evaluation-seeds 39 40 44 --states 250 --threshold 0.2 --prominence 0.03 --threads 2
 ```
@@ -149,7 +149,7 @@ The two comparisons are:
 After running the candidate detector in section 1, reproduce the waist scan with:
 
 ```bash
-python block6_waist_scan.py --data data/gray_scott.npz --model-dir model \
+python -m division.block6_waist_scan --data data/gray_scott.npz --model-dir model \
   --source results/division_candidates/summary.json --out results/division_waist --threads 2
 ```
 
@@ -218,7 +218,7 @@ The seeds were used in earlier exploratory analyses, so this is not a blind test
 To reproduce the figures, first make the default dataset if it is not already present:
 
 ```bash
-python generate_data.py --out data
+python -m pipeline.generate_data --out data
 ```
 
 You also need the emulator and block-6 SAE checkpoints at `model/emulator.pt` and
@@ -232,7 +232,7 @@ retraining can change the learned features and will not necessarily reproduce th
 Then run:
 
 ```bash
-python block6_sequential_division.py --data data/gray_scott.npz --model-dir model \
+python -m division.block6_sequential_division --data data/gray_scott.npz --model-dir model \
   --out results/sequential_division --threads 2
 ```
 
@@ -309,7 +309,7 @@ To reproduce the examples and both feature checks, first generate the default da
 the same emulator and SAE checkpoints described in section 4. Then run:
 
 ```bash
-python block6_dumbbell_study.py --data data/gray_scott.npz --model-dir model \
+python -m division.block6_dumbbell_study --data data/gray_scott.npz --model-dir model \
   --out results/dumbbell_study --threads 2
 ```
 

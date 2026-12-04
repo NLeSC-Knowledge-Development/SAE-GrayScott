@@ -149,7 +149,7 @@ After generating the dataset and training the emulator and block-6 SAE as descri
 [main README](README.md#4-the-sparse-autoencoder), run:
 
 ```bash
-python feature_relationships.py --data data/gray_scott.npz --model-dir model \
+python -m features.feature_relationships --data data/gray_scott.npz --model-dir model \
   --figures figures/feature_relationships --state-start 180 --states 54 --threads 4
 ```
 

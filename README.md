@@ -16,8 +16,7 @@
   - [Physical questions](#52-exploring-features-with-physical-questions)
   - [Feature relationship study](#53-feature-relationship-study)
   - [Blob division study](#54-blob-division-study)
-- [6. The push](#6-the-push)
-- [7. What this means](#7-what-this-means)
+- [6. Steering features](#6-steering-features)
 - [8. Files](#8-files)
 
 ## Summary
@@ -61,10 +60,10 @@ new seven-block emulator in section 3. They have not yet been regenerated for th
 section:*
 
 ```bash
-../../.venv/bin/python generate_data.py --out data
-../../.venv/bin/python generate_data.py --explore --figures figures
-../../.venv/bin/python make_fig1.py --data data/gray_scott.npz --model-dir model --out figures
-../../.venv/bin/python animate.py --data data/gray_scott.npz --model-dir model --figures figures --only pattern,disc
+python -m pipeline.generate_data --out data
+python -m pipeline.generate_data --explore --figures figures
+python -m pipeline.make_fig1 --data data/gray_scott.npz --model-dir model --out figures
+python -m pipeline.animate --data data/gray_scott.npz --model-dir model --figures figures --only pattern,disc
 ```
 
 These system experiments run the simulator directly. The regime sweep changes the equation
@@ -194,7 +193,7 @@ copy of the input.
 
 ### The default dataset
 
-Run `python generate_data.py --out data` to create `data/gray_scott.npz`. With the defaults,
+Run `python -m pipeline.generate_data --out data` to create `data/gray_scott.npz`. With the defaults,
 the simulator starts with initial-condition seed 0, runs for 2,000 warm-up steps, and then
 records a further 160,000 steps. The resulting sequence of states is one **trajectory**: one
 simulation followed through time.
@@ -257,8 +256,8 @@ Install the dependencies in `requirements.txt` in your Python environment, then 
 
 ```bash
 python -m pip install -r requirements.txt
-python generate_data.py --out data
-python train_emulator.py --data data/gray_scott.npz --model-dir model --figures figures \
+python -m pipeline.generate_data --out data
+python -m pipeline.train_emulator --data data/gray_scott.npz --model-dir model --figures figures \
   --architecture 32-32-32-32-32-32-32 --dilations 1,2,4,8,4,2,1 \
   --epochs 80 --seed 0 --evaluation-split val --rollout-calls 10
 ```
@@ -267,7 +266,7 @@ This writes the architecture, training and ten-call rollout figures shown below.
 the 25-call figure as well, run the same training command with a separate figure directory:
 
 ```bash
-python train_emulator.py --data data/gray_scott.npz --model-dir model \
+python -m pipeline.train_emulator --data data/gray_scott.npz --model-dir model \
   --figures figures/rollout_25 --architecture 32-32-32-32-32-32-32 \
   --dilations 1,2,4,8,4,2,1 --epochs 80 --seed 0 \
   --evaluation-split val --rollout-calls 25
@@ -349,7 +348,7 @@ the longer continuations can extend beyond the validation block.
 *What to run:*
 
 ```bash
-python train_sae.py --data data/gray_scott.npz --model-dir model --figures figures \
+python -m pipeline.train_sae --data data/gray_scott.npz --model-dir model --figures figures \
   --layer blocks.6 --n-latent 512 --k 16 --epochs 120 --train-states 300 \
   --val-states 60 --seed 0 --threads 4
 ```
@@ -407,7 +406,7 @@ are resampled after that epoch, except the last. This resampling can change reco
 and is a plausible contributor to the spikes. The training command above generates all three
 SAE figures.
 
-## 5. What the tokens mean
+## 5. Exploring the features
 
 ### 5.1 The receptive field, measured
 
@@ -432,7 +431,7 @@ spatial direction.
 After training the emulator and SAE as described above, reproduce the figure with:
 
 ```bash
-python interpret.py --data data/gray_scott.npz --model-dir model --figures figures \
+python -m features.interpret --data data/gray_scott.npz --model-dir model --figures figures \
   --state-start 60 --states 120 --receptive-field-only --threads 4
 ```
 
@@ -474,7 +473,7 @@ The R² values do not show whether an association is positive or negative.
 Reproduce Figure 8 and its per-seed scores with:
 
 ```bash
-python physical_probes.py --data data/gray_scott.npz --model-dir model --figures figures \
+python -m features.physical_probes --data data/gray_scott.npz --model-dir model --figures figures \
   --seeds 9 14 35 --states 150 --threads 4
 ```
 
@@ -499,7 +498,7 @@ the same trajectory, and adjacent inputs at the boundary share a snapshot. Repro
 with:
 
 ```bash
-python feature_maps.py --data data/gray_scott.npz --model-dir model --figures figures \
+python -m features.feature_maps --data data/gray_scott.npz --model-dir model --figures figures \
   --fit-start 60 --fit-states 40 --eval-states 40 --threads 4
 ```
 
@@ -522,100 +521,14 @@ features are checked for activity exclusive to the persistent examples. None was
 the sampled waists. The study generates additional simulations rather than detecting these
 events in the default dataset; the linked document explains the data, limitations and commands.
 
-## 6. The push
+## 6. Steering features
 
-*What to run:*
+Section 5 shows which features go together with physical quantities, but not whether the model
+**uses** them. **Steering** tests this: one feature is multiplied by a number inside the running
+emulator (enhances or dimished, or removed!), at every cell and every call, and we watch what the emulator does. See the
+**[steering study](STEERING_STUDY.md)**.
 
-```bash
-../../.venv/bin/python perturb.py --data data/gray_scott.npz --model-dir model --figures figures
-```
 
-This section tests the causal question. Everything above describes what the SAE found; this asks
-whether any direction acts as a causal control on the model, and whether the resulting change is
-what the equations would produce. The script ranks directions on part of the validation
-dataset, then starts paired experiments from the test dataset. For the comparison with the
-equations it runs the simulator forward from those test states after adding the nudge. As noted
-in the summary, the reported results are for the previous four-block model; running the command
-with current checkpoints is a new experiment, not a reproduction of those numbers.
-
-### 6.1 Which directions matter
-
-Every one of the 512 directions is pushed at every cell by 0.25 of the token's own size, and the
-change in the predicted next state is recorded. Random directions of the same size are pushed the
-same way, as the control.
-
-![The push](figures/perturb.png)
-
-*Figure 9 — left: every direction pushed, ranked, against random directions of the same size.
-Centre: a push at one cell, once, then what followed it — in the model, and in the equations.
-Right: one pair of rollouts, and the difference between them.*
-
-The strongest direction changes the predicted next state by 0.587 (RMS), the median direction by
-0.128, and the weakest by 0.033 — a factor of 18 between the ends. Random directions average
-0.178, and the best of the 64 reaches 0.405, so the strongest direction changes the prediction 1.4
-times as much as any random one.
-
-### 6.2 One push, at one cell, once
-
-The push is applied on the first call only, and from there the model runs on its own. The question
-is the one §1.2 makes answerable: did a blob appear where there was none?
-
-It is asked **paired** — the same state, the same cell, with and without the push — so that a blob
-which was going to appear anyway is not credited to the push. In none of the 48 pairs did a blob
-appear at the push site: not for the strongest direction, not for the weakest, not for a random
-one of the same size. At this push size, the strongest direction of the dictionary does not
-nucleate a spot in the model.
-
-The controls make the proportion interpretable; a proportion alone would not be, since in an
-excitable system a blob can appear without any push at all.
-
-### 6.3 The same nudge, given to the equations
-
-The equations cannot be given a change to the emulator's activations, but the difference the push
-makes to the predicted field *is* a perturbation of the two fields. That can be measured: its
-shape, its size, and what the **true** system does when it is added to the real state and
-integrated for the same 20 calls.
-
-The nudge a push is equivalent to has a peak of 0.4839 in $v$, three times the 0.15 that a disc
-needs to survive (§1.2). Given that nudge, the true system grows a blob in **25%** of cases,
-against 29% for the random direction's nudge: the strongest direction of the dictionary is no
-better than a random perturbation of the same size.
-
-## 7. What this means
-
-Three things can be said.
-
-**The regime makes the causal question well posed.** The threshold in §1.2 and the second
-long-lived state in §1.3 are what make the question answerable: in a single chaotic attractor
-every push perturbs a trajectory and none changes anything permanently, so *did the push do
-something?* would have no yes-or-no answer.
-
-**The dictionary describes the layer but is not a basis for the physics.** It rebuilds the token
-almost exactly (0.996), and all 512 directions together recover the layer's physical content. A
-single direction, however, recovers 0.128 to 0.842 of the non-control quantities present in the
-layer at R² 0.558–0.992 — as §4 predicted, since the token needs 8 directions for 95% of its
-variance.
-
-**Causal control is distinct from description.** The quantities in §5.2 are read from the
-activations; the push in §6 modifies them. §6.2 finds no nucleation in the model for any
-direction, and §6.3 finds no advantage over a random perturbation of the same size, so neither
-supports the inference that a direction which reads local spot density and changes the forecast
-when pushed is the mechanism by which the model grows spots.
-
-### 7.1 Limitations
-
-* **One regime, one layer, one size of push.** Everything here is $F = 0.022$, $k = 0.059$,
-  `blocks.2`, and a push of 0.25 of the token's size. §1.3 shows that at a neighbouring $(F, k)$
-  the pattern freezes and there is nothing to push; the size of the push was not swept.
-* **The pairing controls for the model, not for the world.** The paired contrast removes blobs that
-  were going to appear anyway *in the model's own rollout*. It cannot remove the possibility that
-  the emulator's error and the push interact, and it says nothing about whether a real Gray-Scott
-  experiment would respond to a nudge applied to a network.
-* **The events are defined by a detector.** A centre is detected from local maxima above a
-  threshold. A different detector can give different event labels.
-* **The nudge is the emulator's, not an experiment's.** §6.3 adds the field difference the push
-  makes to the true state, which is a translation: the push acts on a network's activations, and
-  the equations are only ever given the resulting change in the field.
 
 ## 8. Files
 
